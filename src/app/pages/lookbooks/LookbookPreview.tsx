@@ -220,11 +220,14 @@ function DairiPricePage({ pageNumber, groups, productIndexes }: { pageNumber: nu
   return <div className="dairi-template-page dairi-template-price-page">
     <header className="dairi-template-header"><div className="dairi-template-title">PRICE LIST</div><div>PAGE-{pageNumber}</div></header>
     <main className="dairi-price-grid">{groups.map(group => <section className="dairi-price-group" key={group.pageNumber}>
-      <h2>PAGE {group.pageNumber}</h2><table><thead><tr><th>ITEM ID</th><th>PRICE</th></tr></thead>
-        <tbody>{group.products.map((product, index) => <tr key={product.id}>
-          <td>{getCatalogNumber(product, productIndexes.get(product.id) ?? index)}</td>
+      <h2>PAGE {group.pageNumber}</h2><div className="dairi-price-columns">{[
+        group.products.slice(0, Math.ceil(group.products.length / 2)),
+        group.products.slice(Math.ceil(group.products.length / 2)),
+      ].map((column, columnIndex) => <table key={columnIndex}><thead><tr><th>ITEM ID</th><th>PRICE</th></tr></thead>
+        <tbody>{column.map(product => <tr key={product.id}>
+          <td>{getCatalogNumber(product, productIndexes.get(product.id) ?? 0)}</td>
           <td>{formatDairiPrice(product.price)}</td>
-        </tr>)}</tbody></table>
+        </tr>)}</tbody></table>)}</div>
     </section>)}</main>
     <DairiFooter />
   </div>;

@@ -692,31 +692,37 @@
   text-transform: uppercase;
 }
 
+.dairi-price-columns {
+  display: grid;
+  gap: 3mm;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .dairi-price-group table {
   border-collapse: collapse;
-  font-size: 8.5pt;
+  font-size: 7pt;
   table-layout: fixed;
   width: 100%;
 }
 
 .dairi-price-group th,
 .dairi-price-group td {
-  line-height: 1.25;
+  line-height: 1.15;
   overflow: hidden;
-  padding: 0.35mm 1mm 0.35mm 0;
+  padding: 0.25mm 0.5mm 0.25mm 0;
   text-align: left;
   overflow-wrap: anywhere;
   vertical-align: top;
 }
 
 .dairi-price-group th {
-  font-size: 7pt;
+  font-size: 6pt;
   font-weight: 500;
 }
 
 .dairi-price-group th:nth-child(2n),
 .dairi-price-group td:nth-child(2n) {
-  width: 22mm;
+  width: 13mm;
 }
 
 @media screen {
