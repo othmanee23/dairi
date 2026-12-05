@@ -25,6 +25,10 @@ const ItemType = {
   PRODUCT: 'product',
 };
 
+const compareProductOrder = (a: Product, b: Product) =>
+  (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+  b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name);
+
 interface DraggableProductProps {
   productId: string;
   index: number;
@@ -100,11 +104,11 @@ function LookbookGeneratorContent() {
   const [isCoverDragActive, setIsCoverDragActive] = useState(false);
 
   const parentCollectionId = (product: Product) => product.collectionId || collections.find(collection => collection.name === product.collection)?.id || '';
-  const collectionProducts = (collectionId: string) => products.filter(product => parentCollectionId(product) === collectionId);
+  const collectionProducts = (collectionId: string) => products.filter(product => parentCollectionId(product) === collectionId).sort(compareProductOrder);
   const filteredProducts = useMemo(() => products.filter(product => {
     const parentId = product.collectionId || collections.find(collection => collection.name === product.collection)?.id || '';
     return product.subcollectionId ? selectedSubcollectionIds.includes(product.subcollectionId) : selectedCollectionIds.includes(parentId);
-  }), [products, collections, selectedCollectionIds, selectedSubcollectionIds]);
+  }).sort(compareProductOrder), [products, collections, selectedCollectionIds, selectedSubcollectionIds]);
 
   useEffect(() => {
     if (selectionInitialized || catalogLoadStatus === 'loading') return;
@@ -143,7 +147,7 @@ function LookbookGeneratorContent() {
     const subcollection = subcollections.find(item => item.id === subcollectionId);
     if (!subcollection) return;
     const siblings = subcollections.filter(item => item.collectionId === subcollection.collectionId);
-    const productIds = products.filter(product => product.subcollectionId === subcollectionId).map(product => product.id);
+    const productIds = products.filter(product => product.subcollectionId === subcollectionId).sort(compareProductOrder).map(product => product.id);
     const removing = selectedSubcollectionIds.includes(subcollectionId);
     setSelectedSubcollectionIds(current => removing ? current.filter(id => id !== subcollectionId) : [...current, subcollectionId]);
     const nextIds = new Set(selectedSubcollectionIds);

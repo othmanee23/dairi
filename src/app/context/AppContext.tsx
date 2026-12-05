@@ -14,7 +14,7 @@ export interface LocalOrder { id: string; createdAt: string; customer: { name: s
 export interface LocalSettings { brandName: string; logo: string; primaryColor: string; secondaryColor: string; fontFamily: string; defaultFormat: 'a4'|'square'|'portrait'; defaultLayout: 'minimal'|'editorial'|'magazine'; email: string; name: string }
 export interface CustomerAccount { id: string; email: string; displayName: string; wholesaleStatus: 'none'|'pending'|'approved'|'rejected'; companyName: string; wholesaleMoq: number }
 interface PersistedState { products: Product[]; collections: Collection[]; subcollections: Subcollection[]; lookbooks: Lookbook[]; cart: CartItem[]; wishlist: string[]; orders: LocalOrder[]; subscribers: string[]; supportRequests: { email: string; message: string; createdAt: string }[]; settings: LocalSettings }
-type ProductRow = { id: string; style_number: string | null; name: string; price: number; images: string[]; category: string; collection: string; collection_id: string | null; subcollection_id: string | null; description: string; tags: string[]; status: Product['status']; show_on_website: boolean; created_at: string; color: string | null; color_hex: string | null; details: string[]; material: string | null; product_length: string | null; product_width: string | null; sleeve_type: string | null; inseam: string | null; fit: string | null; care: string | null; sizes: string[] };
+type ProductRow = { id: string; sort_order: number; style_number: string | null; name: string; price: number; images: string[]; category: string; collection: string; collection_id: string | null; subcollection_id: string | null; description: string; tags: string[]; status: Product['status']; show_on_website: boolean; created_at: string; color: string | null; color_hex: string | null; details: string[]; material: string | null; product_length: string | null; product_width: string | null; sleeve_type: string | null; inseam: string | null; fit: string | null; care: string | null; sizes: string[] };
 type ProductVariantRow = { id: string; product_id: string; sku: string; color: string; color_hex: string | null; size: string; retail_price: number | null; inventory_quantity: number; is_active: boolean };
 type WholesalePriceRow = { variant_id: string; price: number };
 type CollectionRow = { id: string; name: string; description: string; season: string; image: string; product_count: number; created_at: string };
@@ -35,10 +35,10 @@ async function uploadImageReference(image: string, directory: string) {
   return client.storage.from('product-media').getPublicUrl(path).data.publicUrl;
 }
 const variantFromRow = (row: ProductVariantRow, wholesalePrice?: number): ProductVariant => ({ id: row.id, sku: row.sku, color: row.color, colorHex: row.color_hex ?? undefined, size: row.size, retailPrice: row.retail_price == null ? undefined : Number(row.retail_price), wholesalePrice, inventoryQuantity: row.inventory_quantity, isActive: row.is_active });
-const productFromRow = (row: ProductRow, variants: ProductVariant[] = []): Product => ({ id: row.id, styleNumber: row.style_number ?? undefined, name: row.name, price: Number(row.price), images: row.images.map(upgradeLocalImageReference), category: row.category, collection: row.collection, collectionId: row.collection_id ?? undefined, subcollectionId: row.subcollection_id ?? undefined, description: row.description, tags: row.tags, status: row.status, showOnWebsite: row.show_on_website, createdAt: row.created_at.slice(0, 10), color: row.color ?? undefined, colorHex: row.color_hex ?? undefined, details: row.details, material: row.material ?? undefined, productLength: row.product_length ?? undefined, productWidth: row.product_width ?? undefined, sleeveType: row.sleeve_type ?? undefined, inseam: row.inseam ?? undefined, fit: row.fit ?? undefined, care: row.care ?? undefined, sizes: row.sizes, variants });
+const productFromRow = (row: ProductRow, variants: ProductVariant[] = []): Product => ({ id: row.id, sortOrder: row.sort_order ?? 0, styleNumber: row.style_number ?? undefined, name: row.name, price: Number(row.price), images: row.images.map(upgradeLocalImageReference), category: row.category, collection: row.collection, collectionId: row.collection_id ?? undefined, subcollectionId: row.subcollection_id ?? undefined, description: row.description, tags: row.tags, status: row.status, showOnWebsite: row.show_on_website, createdAt: row.created_at.slice(0, 10), color: row.color ?? undefined, colorHex: row.color_hex ?? undefined, details: row.details, material: row.material ?? undefined, productLength: row.product_length ?? undefined, productWidth: row.product_width ?? undefined, sleeveType: row.sleeve_type ?? undefined, inseam: row.inseam ?? undefined, fit: row.fit ?? undefined, care: row.care ?? undefined, sizes: row.sizes, variants });
 async function productToRow(product: Product) {
   const images = await Promise.all(product.images.map(image => uploadImageReference(image, `products/${product.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`)));
-  return { id: product.id, style_number: product.styleNumber ?? null, name: product.name, price: product.price, images, category: product.category, collection: product.collection, collection_id: product.collectionId ?? null, subcollection_id: product.subcollectionId ?? null, description: product.description, tags: product.tags, status: product.status, show_on_website: product.showOnWebsite, created_at: product.createdAt, color: product.color ?? null, color_hex: product.colorHex ?? null, details: product.details ?? [], material: product.material ?? null, product_length: product.productLength ?? null, product_width: product.productWidth ?? null, sleeve_type: product.sleeveType ?? null, inseam: product.inseam ?? null, fit: product.fit ?? null, care: product.care ?? null, sizes: product.sizes ?? [] };
+  return { id: product.id, sort_order: product.sortOrder ?? 0, style_number: product.styleNumber ?? null, name: product.name, price: product.price, images, category: product.category, collection: product.collection, collection_id: product.collectionId ?? null, subcollection_id: product.subcollectionId ?? null, description: product.description, tags: product.tags, status: product.status, show_on_website: product.showOnWebsite, created_at: product.createdAt, color: product.color ?? null, color_hex: product.colorHex ?? null, details: product.details ?? [], material: product.material ?? null, product_length: product.productLength ?? null, product_width: product.productWidth ?? null, sleeve_type: product.sleeveType ?? null, inseam: product.inseam ?? null, fit: product.fit ?? null, care: product.care ?? null, sizes: product.sizes ?? [] };
 }
 const variantToRow = (productId: string, variant: ProductVariant) => ({ id: variant.id, product_id: productId, sku: variant.sku, color: variant.color, color_hex: variant.colorHex ?? null, size: variant.size, retail_price: variant.retailPrice ?? null, inventory_quantity: variant.inventoryQuantity, is_active: variant.isActive });
 async function saveProductVariants(productId: string, variants: ProductVariant[]) {
@@ -135,7 +135,7 @@ function readSavedState(): PersistedState {
 
 interface AppContextType {
   products: Product[]; collections: Collection[]; subcollections: Subcollection[]; lookbooks: Lookbook[]; cart: CartItem[]; wishlist: string[]; orders: LocalOrder[]; subscribers: string[]; supportRequests: PersistedState['supportRequests']; settings: LocalSettings;
-  addProduct: (product: Product) => Promise<void>; updateProduct: (id: string, product: Partial<Product>) => Promise<void>; deleteProduct: (id: string) => Promise<void>; deleteProducts: (ids: string[]) => Promise<void>;
+  addProduct: (product: Product) => Promise<void>; updateProduct: (id: string, product: Partial<Product>) => Promise<void>; saveProductOrder: (orders: { id: string; sortOrder: number }[]) => Promise<void>; deleteProduct: (id: string) => Promise<void>; deleteProducts: (ids: string[]) => Promise<void>;
   addCollection: (collection: Collection) => Promise<void>; updateCollection: (id: string, collection: Partial<Collection>) => Promise<void>; deleteCollection: (id: string) => Promise<void>; addSubcollection: (subcollection: Subcollection) => Promise<void>; updateSubcollection: (id: string, patch: Partial<Subcollection>) => Promise<void>; deleteSubcollection: (id: string) => Promise<void>; addLookbook: (lookbook: Lookbook) => Promise<void>; updateLookbook: (id: string, lookbook: Partial<Lookbook>) => Promise<void>;
   addToCart: (productId: string, variantId: string, size: string, color: string, quantity?: number) => void; setCartQuantity: (productId: string, variantId: string, quantity: number) => void; removeFromCart: (productId: string, variantId: string) => void; clearCart: () => void; toggleWishlist: (id: string) => void;
   placeOrder: (customer: LocalOrder['customer'] & { discountCode?: string }) => Promise<LocalOrder>; subscribe: (email: string) => Promise<void>; submitSupportRequest: (email: string, message: string) => Promise<void>; updateSettings: (settings: Partial<LocalSettings>) => Promise<void>;
@@ -191,7 +191,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setState(current => ({ ...current, products: [], collections: [], subcollections: [] }));
       try {
         const [productResult, collectionResult, variantResult, wholesaleResult, subcollectionResult] = await Promise.all([
-          supabase.from('products').select('*').order('created_at', { ascending: false }),
+          supabase.from('products').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
           supabase.from('collections').select('*').order('created_at', { ascending: false }),
           supabase.from('product_variants').select('*').order('sku'),
           isAuthenticated || customerAccount?.wholesaleStatus === 'approved' ? supabase.from('wholesale_variant_prices').select('variant_id,price') : Promise.resolve({ data: [], error: null }),
@@ -264,7 +264,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     ...state, isAuthenticated, authReady, customerAccount, wholesaleMoq: customerAccount?.wholesaleMoq ?? 12, catalogLoadStatus, retryCatalogLoad,
     addProduct: async product => {
       if (!supabase) throw new Error('Supabase is not configured.');
-      const row = await productToRow(product);
+      const group = state.products.filter(item => item.collectionId === product.collectionId && item.subcollectionId === product.subcollectionId);
+      const sortOrder = product.sortOrder ?? Math.max(-1, ...group.map(item => item.sortOrder ?? 0)) + 1;
+      const row = await productToRow({ ...product, sortOrder });
       const { error } = await supabase.from('products').insert(row);
       if (error) throw new Error(error.message);
       try { await saveProductVariants(product.id, product.variants ?? []); }
@@ -283,6 +285,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       if (patch.variants) await saveProductVariants(id, patch.variants);
       const saved = productFromRow(row as ProductRow, next.variants ?? []);
       setState(s => ({ ...s, products: s.products.map(product => product.id === id ? saved : product) }));
+    },
+    saveProductOrder: async orders => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      const results = await Promise.all(orders.map(({ id, sortOrder }) => supabase.from('products').update({ sort_order: sortOrder }).eq('id', id)));
+      const failed = results.find(result => result.error)?.error;
+      if (failed) throw new Error(failed.message);
+      const orderById = new Map(orders.map(({ id, sortOrder }) => [id, sortOrder]));
+      setState(current => ({ ...current, products: current.products.map(product => orderById.has(product.id) ? { ...product, sortOrder: orderById.get(product.id)! } : product) }));
     },
     deleteProduct: async id => {
       if (!supabase) throw new Error('Supabase is not configured.');

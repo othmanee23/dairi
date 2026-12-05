@@ -2,22 +2,28 @@ import { useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useParams, Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui/button';
-import { ArrowLeft, BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ImageWithFallback } from '../../components/figma/ImageWithFallback';
 import { toast } from 'sonner';
 import { ProductForm } from '../products/ProductForm';
+import type { Product } from '../../types';
 
 export function CollectionDetail() {
   const { id } = useParams();
-  const { collections, products, subcollections, addSubcollection, deleteSubcollection, deleteCollection } = useApp();
+  const { collections, products, subcollections, addSubcollection, updateSubcollection, deleteSubcollection, deleteCollection, saveProductOrder } = useApp();
   const navigate = useNavigate();
   const [subcollectionName, setSubcollectionName] = useState('');
   const [savingSubcollection, setSavingSubcollection] = useState(false);
   const [showProductFlow, setShowProductFlow] = useState(false);
   const [initialProductSubcollectionId, setInitialProductSubcollectionId] = useState('');
+  const [collapsedSubcollections, setCollapsedSubcollections] = useState<string[]>([]);
+  const [draggedSubcollectionId, setDraggedSubcollectionId] = useState('');
+  const [draggedProductId, setDraggedProductId] = useState('');
+  const [savingSubcollectionOrder, setSavingSubcollectionOrder] = useState(false);
+  const [savingProductOrder, setSavingProductOrder] = useState(false);
 
   const collection = collections.find(c => c.id === id);
-  const collectionProducts = products.filter(p => p.collectionId === collection?.id || (!p.collectionId && p.collection === collection?.name));
+  const collectionProducts = products.filter(p => p.collectionId === collection?.id || (!p.collectionId && p.collection === collection?.name)).sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) || b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name));
   const collectionSubcollections = subcollections.filter(item => item.collectionId === collection?.id).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 
   const handleDelete = async () => {
@@ -53,6 +59,60 @@ export function CollectionDetail() {
     setInitialProductSubcollectionId(subcollectionId);
     setShowProductFlow(true);
   };
+
+  const reorderSubcollections = async (fromIndex: number, toIndex: number) => {
+    if (savingSubcollectionOrder || fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= collectionSubcollections.length) return;
+    const next = [...collectionSubcollections];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    setSavingSubcollectionOrder(true);
+    try {
+      await Promise.all(next.map((item, index) => updateSubcollection(item.id, { sortOrder: index })));
+      toast.success('Subcollection order saved');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save subcollection order');
+    } finally { setSavingSubcollectionOrder(false); setDraggedSubcollectionId(''); }
+  };
+
+  const reorderProducts = async (items: Product[], fromIndex: number, toIndex: number) => {
+    if (savingProductOrder || fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= items.length) return;
+    const next = [...items];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    setSavingProductOrder(true);
+    try {
+      await saveProductOrder(next.map((product, index) => ({ id: product.id, sortOrder: index })));
+      toast.success('Product order saved');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save product order');
+    } finally { setSavingProductOrder(false); setDraggedProductId(''); }
+  };
+
+  const renderProductGrid = (items: Product[]) => <div className="grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
+    {items.map((product, index) => <article
+      key={product.id}
+      className={`group relative cursor-pointer ${draggedProductId === product.id ? 'opacity-50' : ''}`}
+      onClick={() => navigate(`/admin/products/${product.id}/edit`)}
+      onDragOver={event => event.preventDefault()}
+      onDrop={event => {
+        event.preventDefault();
+        const fromIndex = items.findIndex(item => item.id === draggedProductId);
+        void reorderProducts(items, fromIndex, index);
+      }}
+    >
+      <div className="relative mb-3 aspect-[3/4] overflow-hidden bg-neutral-100">
+        <ImageWithFallback src={product.images[0]} alt={product.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        <div className="absolute left-2 top-2 flex items-center gap-1 bg-white/95 p-1 shadow-sm" onClick={event => event.stopPropagation()}>
+          <button type="button" draggable={!savingProductOrder} onDragStart={event => { event.stopPropagation(); setDraggedProductId(product.id); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDraggedProductId('')} aria-label={`Drag ${product.name} to reorder`} title="Drag to reorder" className="cursor-grab px-1 text-neutral-500 active:cursor-grabbing"><GripVertical className="h-4 w-4" /></button>
+          <button type="button" disabled={savingProductOrder || index === 0} onClick={event => { event.stopPropagation(); void reorderProducts(items, index, index - 1); }} aria-label={`Move ${product.name} up`} className="p-1 text-neutral-700 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+          <button type="button" disabled={savingProductOrder || index === items.length - 1} onClick={event => { event.stopPropagation(); void reorderProducts(items, index, index + 1); }} aria-label={`Move ${product.name} down`} className="p-1 text-neutral-700 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+        </div>
+      </div>
+      <h3 className="mb-1 truncate text-sm">{product.name}</h3>
+      <p className="text-sm text-neutral-600">${product.price}</p>
+    </article>)}
+    {items.length === 0 && <p className="border border-dashed border-neutral-300 p-6 text-sm text-neutral-500">No products here yet.</p>}
+  </div>;
 
   if (!collection) {
     return (
@@ -132,31 +192,40 @@ export function CollectionDetail() {
         </section>}
 
         <div>
-          <h2 className="text-2xl mb-6 tracking-tight">Products by subcollection</h2>
-          {collectionSubcollections.map(subcollection => {
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-2xl tracking-tight">Products by subcollection</h2><p className="mt-1 text-xs text-neutral-500">Drag items or use the arrows to set their lookbook order.</p></div>
+            {collectionSubcollections.length > 0 && <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setCollapsedSubcollections([])} className="h-9 rounded-none px-3">Show all</Button><Button type="button" variant="outline" onClick={() => setCollapsedSubcollections(collectionSubcollections.map(item => item.id))} className="h-9 rounded-none px-3">Collapse all</Button></div>}
+          </div>
+          {collectionSubcollections.map((subcollection, subcollectionIndex) => {
             const items = collectionProducts.filter(product => product.subcollectionId === subcollection.id);
-            return <section key={subcollection.id} className="mb-10">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-medium">{subcollection.name}</h3><p className="text-xs text-neutral-500">{items.length} products</p></div><Button onClick={() => openProductFlow(subcollection.id)} className="h-10 rounded-none bg-black px-4 text-white hover:bg-neutral-800"><Plus className="mr-2 h-4 w-4" />Add product</Button></div>
-              <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">{items.map(product => (
-              <div
-                key={product.id}
-                className="group cursor-pointer"
-                onClick={() => navigate(`/admin/products/${product.id}/edit`)}
-              >
-                <div className="aspect-[3/4] bg-neutral-100 mb-3 overflow-hidden">
-                  <ImageWithFallback
-                    src={product.images[0]}
-                    alt={product.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
+            const collapsed = collapsedSubcollections.includes(subcollection.id);
+            return <section
+              key={subcollection.id}
+              className={`mb-5 border border-neutral-200 bg-white ${draggedSubcollectionId === subcollection.id ? 'opacity-60' : ''}`}
+              onDragOver={event => { if (draggedSubcollectionId) event.preventDefault(); }}
+              onDrop={event => {
+                event.preventDefault();
+                const fromIndex = collectionSubcollections.findIndex(item => item.id === draggedSubcollectionId);
+                void reorderSubcollections(fromIndex, subcollectionIndex);
+              }}
+            >
+              <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4">
+                <button type="button" onClick={() => setCollapsedSubcollections(current => collapsed ? current.filter(id => id !== subcollection.id) : [...current, subcollection.id])} aria-expanded={!collapsed} aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${subcollection.name}`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <ChevronDown className={`h-5 w-5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+                  <span className="truncate text-lg font-medium">{subcollection.name}</span>
+                  <span className="shrink-0 text-xs text-neutral-500">{items.length} products</span>
+                </button>
+                <div className="flex items-center gap-1">
+                  <button type="button" draggable={!savingSubcollectionOrder} onDragStart={event => { setDraggedSubcollectionId(subcollection.id); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setDraggedSubcollectionId('')} aria-label={`Drag ${subcollection.name} to reorder`} title="Drag to reorder" className="cursor-grab p-2 text-neutral-500 active:cursor-grabbing"><GripVertical className="h-4 w-4" /></button>
+                  <button type="button" disabled={savingSubcollectionOrder || subcollectionIndex === 0} onClick={() => void reorderSubcollections(subcollectionIndex, subcollectionIndex - 1)} aria-label={`Move ${subcollection.name} up`} className="p-2 text-neutral-700 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" disabled={savingSubcollectionOrder || subcollectionIndex === collectionSubcollections.length - 1} onClick={() => void reorderSubcollections(subcollectionIndex, subcollectionIndex + 1)} aria-label={`Move ${subcollection.name} down`} className="p-2 text-neutral-700 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                  <Button onClick={() => openProductFlow(subcollection.id)} className="h-10 rounded-none bg-black px-4 text-white hover:bg-neutral-800"><Plus className="mr-2 h-4 w-4" />Add product</Button>
                 </div>
-                <h3 className="text-sm mb-1 truncate">{product.name}</h3>
-                <p className="text-sm text-neutral-600">${product.price}</p>
               </div>
-              ))}</div>
+              {!collapsed && <div className="border-t border-neutral-200 p-3 sm:p-4">{renderProductGrid(items)}</div>}
             </section>;
           })}
-          {collectionProducts.some(product => !product.subcollectionId || !collectionSubcollections.some(item => item.id === product.subcollectionId)) && <section className="mb-10"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-medium">Unassigned products</h3><p className="text-xs text-neutral-500">Products without a subcollection</p></div><Button variant="outline" onClick={() => openProductFlow()} className="h-10 rounded-none px-4"><Plus className="mr-2 h-4 w-4" />Add product</Button></div><div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">{collectionProducts.filter(product => !product.subcollectionId || !collectionSubcollections.some(item => item.id === product.subcollectionId)).map(product => <div key={product.id} className="group cursor-pointer" onClick={() => navigate(`/admin/products/${product.id}/edit`)}><div className="mb-3 aspect-[3/4] overflow-hidden bg-neutral-100"><ImageWithFallback src={product.images[0]} alt={product.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" /></div><h3 className="mb-1 truncate text-sm">{product.name}</h3><p className="text-sm text-neutral-600">${product.price}</p></div>)}</div></section>}
+          {collectionProducts.some(product => !product.subcollectionId || !collectionSubcollections.some(item => item.id === product.subcollectionId)) && <section className="mb-5 border border-neutral-200 bg-white"><div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4"><div><h3 className="text-lg font-medium">Unassigned products</h3><p className="text-xs text-neutral-500">Products without a subcollection</p></div><Button onClick={() => openProductFlow()} className="h-10 rounded-none bg-black px-4 text-white hover:bg-neutral-800"><Plus className="mr-2 h-4 w-4" />Add product</Button></div><div className="border-t border-neutral-200 p-3 sm:p-4">{renderProductGrid(collectionProducts.filter(product => !product.subcollectionId || !collectionSubcollections.some(item => item.id === product.subcollectionId)))}</div></section>}
           {collectionProducts.length === 0 && <p className="border border-dashed border-neutral-300 p-8 text-sm text-neutral-600">No products yet. Create a subcollection above, then add products from its section to keep the lookbook organized.</p>}
         </div>
       </div>

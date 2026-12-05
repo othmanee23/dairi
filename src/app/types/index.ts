@@ -14,6 +14,7 @@ export interface ProductVariant {
 
 export interface Product {
   id: string;
+  sortOrder?: number;
   styleNumber?: string;
   name: string;
   price: number;
