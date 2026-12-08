@@ -442,7 +442,7 @@ export function LookbookPreview() {
         </div>
       </div>
 
-      <style>{`@media print { @page { margin: 0; size: ${isDairiPrint ? '210mm 297mm' : `${formatSpec.width}mm ${formatSpec.height}mm`}; } .lookbook-print-root { width: ${formatSpec.width}mm !important; } .lookbook-print-root .lookbook-catalog-page { height: ${formatSpec.height}mm !important; width: ${formatSpec.width}mm !important; } }`}</style>
+      <style>{`@media print { @page { margin: 0; size: ${formatSpec.width}mm ${formatSpec.height}mm; } .lookbook-print-root { width: ${formatSpec.width}mm !important; } .lookbook-print-root .lookbook-catalog-page { height: ${formatSpec.height}mm !important; width: ${formatSpec.width}mm !important; } }`}</style>
       <div className="lookbook-print-root" aria-hidden="true">
         <CatalogCoverPage
           title={lookbook.coverTitle || lookbook.name}
