@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { useParams, Link } from 'react-router';
+import { useParams, Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { ImageWithFallback } from '../../components/figma/ImageWithFallback';
 import {
@@ -235,22 +235,81 @@ function DairiPricePage({ pageNumber, groups, productIndexes }: { pageNumber: nu
 
 export function LookbookPreview() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { lookbooks, products, settings, updateLookbook } = useApp();
   const [currentPage, setCurrentPage] = useState(0);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isDairiPrint, setIsDairiPrint] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const autoDownloadStarted = useRef(false);
+  const generationInProgress = useRef(false);
 
   useEffect(() => {
-    const resetPrintMode = () => {
+    return () => {
       document.body.classList.remove('dairi-line-sheet-mode');
-      setIsDairiPrint(false);
-      setIsGenerating(false);
     };
-    window.addEventListener('afterprint', resetPrintMode);
-    return () => window.removeEventListener('afterprint', resetPrintMode);
   }, []);
 
   const lookbook = lookbooks.find((l) => l.id === id);
+
+  const handleDairiDownload = useCallback(async () => {
+    if (!lookbook || generationInProgress.current) return;
+    generationInProgress.current = true;
+    setIsGenerating(true);
+    setIsExporting(true);
+    toast.info('Preparing your DAIRI PDF download…');
+
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+      // Let React reveal the print-ready template before waiting for its assets.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+      await waitForPrintImages('.dairi-line-sheet-print-root');
+      const pageElements = Array.from(document.querySelectorAll<HTMLElement>(
+        '.dairi-line-sheet-print-root.is-exporting .dairi-template-page',
+      ));
+      if (!pageElements.length) throw new Error('The lookbook pages could not be prepared');
+
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+      pdf.setProperties({ title: lookbook.name, subject: 'DAIRI lookbook' });
+      for (const [index, page] of pageElements.entries()) {
+        const canvas = await html2canvas(page, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#fbfaf8',
+          logging: false,
+          imageTimeout: 15000,
+        });
+        if (index > 0) pdf.addPage('a4', 'portrait');
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+
+      const safeName = lookbook.name
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'lookbook';
+      pdf.save(`${safeName}-DAIRI.pdf`);
+      toast.success('Your DAIRI PDF has been downloaded');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not generate the PDF. Please try again.');
+    } finally {
+      generationInProgress.current = false;
+      setIsExporting(false);
+      setIsGenerating(false);
+    }
+  }, [lookbook]);
+
+  const shouldAutoDownload = searchParams.get('download') === '1';
+  useEffect(() => {
+    if (!lookbook || !shouldAutoDownload || autoDownloadStarted.current) return;
+    autoDownloadStarted.current = true;
+    void handleDairiDownload();
+  }, [lookbook, shouldAutoDownload, handleDairiDownload]);
 
   if (!lookbook) {
     return (
@@ -277,17 +336,6 @@ export function LookbookPreview() {
   const dairiPricePages = splitPriceListPages(dairiProductPages);
   const dairiPreviewPages = dairiProductPages.length + dairiPricePages.length + 3;
   const previewPageCount = dairiPreviewPages;
-
-  const handleDairiDownload = () => {
-    setIsGenerating(true);
-    setIsDairiPrint(true);
-    document.body.classList.add('dairi-line-sheet-mode');
-    toast.info('Preparing the DAIRI template. Choose “Save as PDF” in the print dialog.');
-    window.setTimeout(async () => {
-      await waitForPrintImages('.dairi-line-sheet-print-root');
-      window.print();
-    }, 250);
-  };
 
   const handleRegenerate = async () => {
     try {
@@ -420,7 +468,7 @@ export function LookbookPreview() {
           />
         ))}
       </div>
-      <div className={`dairi-line-sheet-print-root${isDairiPrint ? ' is-printing' : ''}`} aria-hidden="true">
+      <div className={`dairi-line-sheet-print-root${isExporting ? ' is-exporting' : ''}`} aria-hidden="true">
         <DairiCoverPage title={lookbook.coverTitle || lookbook.name} image={lookbook.coverImage || ''} logo={settings.logo} brandName={settings.brandName} />
         <DairiContactPage logo={settings.logo} brandName={settings.brandName} />
         {dairiProductPages.map((page, index) => <DairiProductPage key={index} title={page.title || lookbook.name} pageNumber={index + 1} products={page.products} productIndexes={productIndexes} />)}

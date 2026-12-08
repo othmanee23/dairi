@@ -443,6 +443,16 @@
   display: none;
 }
 
+.dairi-line-sheet-print-root.is-exporting {
+  display: block !important;
+  left: -10000px;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  width: 210mm;
+  z-index: 2147483647;
+}
+
 @font-face {
   font-family: "Inter Display";
   font-style: normal;

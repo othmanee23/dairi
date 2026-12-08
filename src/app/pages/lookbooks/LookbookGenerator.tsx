@@ -8,7 +8,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
 import { 
-  Eye,
+  Download,
   FileText,
   GripVertical,
   Image,
@@ -212,7 +212,7 @@ function LookbookGeneratorContent() {
     handleCoverImageUpload(event.dataTransfer.files?.[0]);
   };
 
-  const handlePreview = async () => {
+  const handleCreateAndDownload = async () => {
     const sections = buildSections();
     const productIds = sections.flatMap(section => section.productIds);
     if (productIds.length === 0) {
@@ -237,7 +237,7 @@ function LookbookGeneratorContent() {
 
     try {
       await addLookbook(lookbook);
-      navigate(`/admin/lookbooks/${lookbook.id}/preview`);
+      navigate(`/admin/lookbooks/${lookbook.id}/preview?download=1`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save lookbook');
     }
@@ -459,11 +459,11 @@ function LookbookGeneratorContent() {
 
                   <div className="space-y-3">
                     <Button
-                      onClick={handlePreview}
+                      onClick={handleCreateAndDownload}
                       className="admin-button w-full bg-black text-white hover:bg-neutral-800 rounded-none h-12"
                     >
-                      <Eye className="w-4 h-4 mr-2" />
-                      Preview & Export
+                      <Download className="w-4 h-4 mr-2" />
+                      Download PDF
                     </Button>
                   </div>
                 </>
