@@ -271,6 +271,17 @@ export function LookbookPreview() {
       ));
       if (!pageElements.length) throw new Error('The lookbook pages could not be prepared');
 
+      const expectedPageWidth = (210 / 25.4) * 96;
+      const expectedPageHeight = (297 / 25.4) * 96;
+      const hasIncorrectPageSize = pageElements.some((page) => {
+        const bounds = page.getBoundingClientRect();
+        return Math.abs(bounds.width - expectedPageWidth) > 1.5
+          || Math.abs(bounds.height - expectedPageHeight) > 1.5;
+      });
+      if (hasIncorrectPageSize) {
+        throw new Error('The PDF pages could not be prepared at the correct A4 size. Please try again.');
+      }
+
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
       pdf.setProperties({ title: lookbook.name, subject: 'DAIRI lookbook' });
       for (const [index, page] of pageElements.entries()) {

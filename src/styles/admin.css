@@ -453,6 +453,15 @@
   z-index: 2147483647;
 }
 
+/* html2canvas uses screen styles, so keep every export page at physical A4 size. */
+.dairi-line-sheet-print-root.is-exporting .dairi-template-page {
+  aspect-ratio: auto;
+  flex: none;
+  height: 297mm !important;
+  min-height: 297mm !important;
+  width: 210mm !important;
+}
+
 @font-face {
   font-family: "Inter Display";
   font-style: normal;
@@ -739,6 +748,8 @@
   .admin-page .dairi-template-page {
     aspect-ratio: 210 / 297;
     height: auto;
+    min-height: 0;
+    overflow: hidden;
     width: 100%;
   }
 
